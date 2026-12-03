@@ -33,6 +33,24 @@ TASK_SHEETS = [
     "AppScript (MBSE)",
 ]
 
+BILLING_SAMPLE_ROWS = [
+    ("Akshitha", "Hiflucs", 42, "Nov 2026"),
+    ("Harshit", "Hiflucs", 38, "Nov 2026"),
+    ("Adi Seshu", "BM Tool", 45, "Nov 2026"),
+    ("Deepthi", "BM Tool", 36, "Nov 2026"),
+    ("Deepthi", "LS Perfo", 28, "Nov 2026"),
+    ("Swarna", "MBSE (VB)", 30, "Nov 2026"),
+    ("Sreekanth Reddy", "PyGaso", 24, "Nov 2026"),
+    ("Sreekanth Reddy", "MBPLE", 34, "Nov 2026"),
+    ("Suresh", "Probot", 40, "Nov 2026"),
+    ("Venkatesh", "Aerodynamic", 44, "Nov 2026"),
+    ("Mishal", "Automation", 46, "Nov 2026"),
+    ("Santhosh", "Automation", 32, "Nov 2026"),
+    ("Sai", "AGSAt", 18, "Nov 2026"),
+    ("Dhanush Chintala", "Aircraft_performance", 35, "Nov 2026"),
+    ("Rahul", "AppScript (MBSE)", 20, "Nov 2026"),
+]
+
 
 def text(value: object) -> str:
     return str(value).strip() if value is not None else ""
@@ -256,7 +274,7 @@ def repopulate(workbook_path: Path) -> None:
 
             connection.executemany(
                 "INSERT INTO billing (employee, project, units, period) VALUES (?, ?, ?, ?)",
-                app_module.BILLING_SAMPLE_ROWS,
+                BILLING_SAMPLE_ROWS,
             )
             connection.commit()
         except Exception:
