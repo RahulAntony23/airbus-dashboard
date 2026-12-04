@@ -13,6 +13,8 @@ const STATUS_LABELS = {
   completed: 'Completed',
 }
 
+const TASK_STATUS_ORDER = ['todo', 'in_progress', 'pending_delivery']
+
 function blockerText(value) {
   if (!value) return ''
   const text = String(value).trim()
@@ -131,7 +133,16 @@ function ProjectSnapshotPanel({ projects }) {
   )
 }
 
-function TaskTable({ title, hint, tasks, emptyMessage, expandedIds, onToggle }) {
+function TaskTable({
+  title,
+  hint,
+  tasks,
+  emptyMessage,
+  expandedIds,
+  onToggle,
+  statusSortDirection,
+  onSortStatus,
+}) {
   return (
     <section className="panel home-table-panel">
       <div className="panel-heading">
@@ -146,7 +157,23 @@ function TaskTable({ title, hint, tasks, emptyMessage, expandedIds, onToggle }) 
               <th className="task-number-column">Task Number</th>
               <th>Task</th>
               <th>Project</th>
-              <th>Status</th>
+              <th aria-sort={statusSortDirection || 'none'}>
+                <button
+                  type="button"
+                  className="table-sort-button"
+                  aria-label={`Sort by status ${statusSortDirection === 'ascending' ? 'descending' : 'ascending'}`}
+                  onClick={onSortStatus}
+                >
+                  Status
+                  <span aria-hidden="true">
+                    {statusSortDirection === 'ascending'
+                      ? '▲'
+                      : statusSortDirection === 'descending'
+                        ? '▼'
+                        : '↕'}
+                  </span>
+                </button>
+              </th>
               <th>Assignee</th>
               <th>Active Blockers</th>
               <th>End Date</th>
@@ -213,10 +240,23 @@ function TaskTable({ title, hint, tasks, emptyMessage, expandedIds, onToggle }) 
 
 export default function Dashboard({ tasks, projects, error, onDismissError }) {
   const [expandedIds, setExpandedIds] = useState(() => new Set())
+  const [statusSortDirection, setStatusSortDirection] = useState(null)
 
   const pendingTasks = useMemo(
-    () => tasks.filter((task) => task.status !== 'completed'),
-    [tasks],
+    () => {
+      const visibleTasks = tasks.filter((task) => task.status !== 'completed')
+      if (!statusSortDirection) return visibleTasks
+
+      return [...visibleTasks].sort((left, right) => {
+        const leftIndex = TASK_STATUS_ORDER.indexOf(left.status)
+        const rightIndex = TASK_STATUS_ORDER.indexOf(right.status)
+        const leftOrder = leftIndex === -1 ? TASK_STATUS_ORDER.length : leftIndex
+        const rightOrder = rightIndex === -1 ? TASK_STATUS_ORDER.length : rightIndex
+        const difference = leftOrder - rightOrder
+        return statusSortDirection === 'ascending' ? difference : -difference
+      })
+    },
+    [tasks, statusSortDirection],
   )
 
   function toggleTask(id) {
@@ -258,6 +298,12 @@ export default function Dashboard({ tasks, projects, error, onDismissError }) {
         emptyMessage="No pending tasks."
         expandedIds={expandedIds}
         onToggle={toggleTask}
+        statusSortDirection={statusSortDirection}
+        onSortStatus={() =>
+          setStatusSortDirection((current) =>
+            current === 'ascending' ? 'descending' : 'ascending',
+          )
+        }
       />
     </div>
   )

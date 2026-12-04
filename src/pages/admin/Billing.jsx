@@ -11,54 +11,12 @@ function periodValue(period) {
   return year * 12 + monthIndex
 }
 
-function buildEmployeeGroups(rows) {
-  const groups = []
-  const groupIndex = new Map()
-
-  for (const row of rows) {
-    let group = groupIndex.get(row.employee)
-    if (!group) {
-      group = { employee: row.employee, entries: [], latestPeriod: row.period }
-      groupIndex.set(group.employee, group)
-      groups.push(group)
-    }
-    group.entries.push(row)
-    if (periodValue(row.period) > periodValue(group.latestPeriod)) {
-      group.latestPeriod = row.period
-    }
-  }
-
-  const employeeGroups = groups.map((group) => {
-    const projectMap = new Map()
-    let employeeTotal = 0
-
-    for (const entry of group.entries) {
-      employeeTotal += Number(entry.units || 0)
-      const project =
-        projectMap.get(entry.project) || { name: entry.project, entries: [], total: 0 }
-      project.entries.push(entry)
-      project.total += Number(entry.units || 0)
-      projectMap.set(entry.project, project)
-    }
-
-    return {
-      ...group,
-      employeeTotal,
-      projects: [...projectMap.values()].sort(
-        (left, right) => periodValue(right.entries[0]?.period || '') - periodValue(left.entries[0]?.period || ''),
-      ),
-    }
-  })
-
-  return employeeGroups.sort(
-    (left, right) => periodValue(right.latestPeriod) - periodValue(left.latestPeriod),
-  )
-}
-
 export default function Billing() {
   const [rows, setRows] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [search, setSearch] = useState('')
+  const [periodFilter, setPeriodFilter] = useState('all')
 
   useEffect(() => {
     let active = true
@@ -77,14 +35,43 @@ export default function Billing() {
     }
   }, [])
 
-  const groups = useMemo(() => buildEmployeeGroups(rows), [rows])
+  const periods = useMemo(
+    () => [...new Set(rows.map((row) => row.period))].sort(
+      (left, right) => periodValue(right) - periodValue(left),
+    ),
+    [rows],
+  )
+  const visibleRows = useMemo(() => {
+    const query = search.trim().toLowerCase()
+    return [...rows]
+      .filter((row) => periodFilter === 'all' || row.period === periodFilter)
+      .filter((row) => {
+        if (!query) return true
+        return [row.employee, row.project, row.period]
+          .some((value) => String(value || '').toLowerCase().includes(query))
+      })
+      .sort((left, right) => {
+        const periodDelta = periodValue(right.period) - periodValue(left.period)
+        if (periodDelta) return periodDelta
+        const employeeDelta = String(left.employee || '').localeCompare(String(right.employee || ''))
+        if (employeeDelta) return employeeDelta
+        return String(left.project || '').localeCompare(String(right.project || ''))
+      })
+  }, [rows, search, periodFilter])
+
+  const summary = useMemo(() => ({
+    totalUnits: rows.reduce((total, row) => total + Number(row.units || 0), 0),
+    contributors: new Set(rows.map((row) => row.employee)).size,
+    projects: new Set(rows.map((row) => row.project)).size,
+    periods: new Set(rows.map((row) => row.period)).size,
+  }), [rows])
 
   return (
-    <div className="page">
+    <div className="page billing-page">
       <div className="page-heading">
         <div>
           <h1>Billing</h1>
-          <p>Work units logged by clients and administrators across all projects.</p>
+          <p>Review work units logged by clients and administrators across your projects.</p>
         </div>
       </div>
 
@@ -95,50 +82,106 @@ export default function Billing() {
         </div>
       )}
 
-      {loading ? (
-        <div className="loading-state">Loading billing…</div>
-      ) : (
-        <div className="billing-summary">
-          {groups.map((group) => (
-            <section className="panel billing-employee-card" key={group.employee}>
-              <div className="panel-heading">
-                <div>
-                  <h2>{group.employee}</h2>
-                  <span className="panel-hint">Total logged units</span>
-                </div>
-                <span className="client-task-total">{group.employeeTotal}</span>
-              </div>
-              <div className="panel-body billing-employee-body">
-                {group.projects.map((project) => {
-                  const projectEntries = [...project.entries].sort(
-                    (left, right) => periodValue(right.period) - periodValue(left.period),
-                  )
-                  return (
-                    <div className="billing-project-block" key={project.name}>
-                      <div className="billing-project-head">
-                        <strong>{project.name}</strong>
-                        <span>{project.total} units</span>
-                      </div>
-                      <ul className="billing-month-list">
-                        {projectEntries.map((entry) => (
-                          <li key={entry.id}>
-                            <span>{entry.period}</span>
-                            <strong>{entry.units} units</strong>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )
-                })}
-              </div>
-            </section>
-          ))}
-        </div>
-      )}
+      <div className="billing-metrics">
+        <article className="billing-metric billing-metric--units">
+          <span>Total work units</span>
+          <strong>{loading ? '—' : summary.totalUnits.toLocaleString()}</strong>
+          <small>Across all billing entries</small>
+        </article>
+        <article className="billing-metric billing-metric--people">
+          <span>Contributors</span>
+          <strong>{loading ? '—' : summary.contributors}</strong>
+          <small>People with logged work</small>
+        </article>
+        <article className="billing-metric billing-metric--projects">
+          <span>Projects</span>
+          <strong>{loading ? '—' : summary.projects}</strong>
+          <small>With billing activity</small>
+        </article>
+        <article className="billing-metric billing-metric--periods">
+          <span>Billing periods</span>
+          <strong>{loading ? '—' : summary.periods}</strong>
+          <small>Months represented</small>
+        </article>
+      </div>
 
-      {!loading && groups.length === 0 && (
-        <div className="loading-state">No billing rows yet.</div>
-      )}
+      <section className="panel billing-ledger-panel">
+        <div className="panel-heading billing-ledger-heading">
+          <div>
+            <h2>Billing activity</h2>
+            <span className="panel-hint">
+              {loading ? 'Loading entries…' : `${visibleRows.length} of ${rows.length} entries`}
+            </span>
+          </div>
+        </div>
+
+        <div className="billing-controls">
+          <label className="billing-search">
+            <span>Search billing</span>
+            <input
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Find a person or project"
+            />
+          </label>
+          <label className="billing-period-filter">
+            <span>Billing period</span>
+            <select
+              value={periodFilter}
+              onChange={(event) => setPeriodFilter(event.target.value)}
+              disabled={loading || periods.length === 0}
+            >
+              <option value="all">All periods</option>
+              {periods.map((period) => (
+                <option key={period} value={period}>{period}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        <div className="billing-ledger-scroll">
+          <table className="legacy-table billing-ledger">
+            <thead>
+              <tr>
+                <th scope="col">Team member</th>
+                <th scope="col">Project</th>
+                <th scope="col">Billing period</th>
+                <th scope="col" className="billing-units-column">Units</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
+                <tr>
+                  <td className="billing-empty" colSpan={4}>Loading billing activity…</td>
+                </tr>
+              ) : visibleRows.length === 0 ? (
+                <tr>
+                  <td className="billing-empty" colSpan={4}>
+                    {rows.length === 0
+                      ? 'No billing entries have been recorded yet.'
+                      : 'No entries match your search and period filters.'}
+                  </td>
+                </tr>
+              ) : (
+                visibleRows.map((row) => (
+                  <tr key={row.id}>
+                    <td>
+                      <strong className="billing-member-name">{row.employee || '—'}</strong>
+                    </td>
+                    <td>{row.project || '—'}</td>
+                    <td><span className="billing-period-badge">{row.period || '—'}</span></td>
+                    <td className="billing-units-cell">
+                      <strong>{Number(row.units || 0).toLocaleString()}</strong>
+                      <span>units</span>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
     </div>
   )
 }
